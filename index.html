@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falta pouco</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--fg:#000}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font-family:'Poppins',sans-serif;background:var(--bg);color:var(--fg);padding:32px 18px 60px;overflow-x:hidden}
+.hero{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
+.weekday{font-weight:300;font-size:clamp(1rem,2.5vw,1.6rem);text-transform:uppercase;letter-spacing:.3em}
+.date{font-weight:400;font-size:clamp(1.2rem,3.5vw,2.2rem)}
+.clock{font-weight:800;font-size:clamp(3rem,14vw,9.5rem);line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+hr{width:min(560px,80%);border:0;border-top:1px solid var(--fg);margin:26px 0 22px}
+.label{font-weight:300;font-size:clamp(.95rem,2.4vw,1.4rem);letter-spacing:.04em}
+.days{font-weight:800;font-size:clamp(5rem,24vw,15rem);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.days small{display:block;font-weight:300;font-size:clamp(1rem,3vw,1.8rem);letter-spacing:.4em;text-transform:uppercase;margin-top:4px}
+.sub{font-weight:400;font-size:clamp(.95rem,2.6vw,1.5rem);font-variant-numeric:tabular-nums;margin-top:14px}
+.alvo{margin-top:30px;font-weight:600;font-size:clamp(1.4rem,5vw,3rem);letter-spacing:.15em}
+.alvo span{font-weight:300;display:block;font-size:.4em;letter-spacing:.4em;text-transform:uppercase}
+.kitty{width:min(240px,60%);margin-top:28px;mix-blend-mode:multiply;filter:grayscale(1) contrast(1.05)}
+
+.game{width:min(720px,100%);margin-top:44px}
+.game h2{font-weight:600;font-size:1.05rem;letter-spacing:.25em;text-transform:uppercase;margin-bottom:14px}
+#cv{display:block;width:100%;height:auto;border:1px solid var(--fg);touch-action:manipulation;cursor:pointer;user-select:none;background:#fff}
+.hint{font-size:.72rem;font-weight:300;letter-spacing:.2em;text-transform:uppercase;margin-top:12px}
+</style>
+</head>
+<body>
+
+<section class="hero">
+  <div class="weekday" id="wd"></div>
+  <div class="date" id="dt"></div>
+  <div class="clock" id="clk"></div>
+  <hr>
+  <div class="label">Faltam para a gente se encontrar, eu te vivo muito amor! não desiste de nós, vamos fazer de tudo!</div>
+  <div class="days"><span id="dd">0</span><small>dias</small></div>
+  <div class="sub" id="hms"></div>
+  <div class="alvo"><span>Nosso encontro</span>04.07.2028</div>
+  <img class="kitty" src="hello-kitty.jpg" alt="Hello Kitty de pelúcia vestida de ursinho">
+
+  <div class="game">
+    <h2>não vou desistir nunca meu amor</h2>
+    <canvas id="cv" width="1440" height="480" aria-label="Jogo: pular os obstáculos da vida para alcançar nosso amor"></canvas>
+    <div class="hint"> eh só tocar na tela ou apertar espaço para pular no pc né · nunca desista s2</div>
+  </div>
+</section>
+
+<script>
+/* 19 meses a partir de 04/12/2026 = 04/07/2028 */
+const ALVO = new Date(2028, 6, 4, 0, 0, 0);
+
+/* ===== RELÓGIO E CONTAGEM ===== */
+const $ = id => document.getElementById(id);
+const p2 = n => String(n).padStart(2, "0");
+function tick(){
+  const now = new Date();
+  $("wd").textContent = now.toLocaleDateString("pt-BR",{weekday:"long"});
+  $("dt").textContent = now.toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"});
+  $("clk").textContent = `${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}`;
+  const ms = Math.max(0, ALVO - now);
+  const d = Math.floor(ms/864e5), h = Math.floor(ms/36e5)%24, m = Math.floor(ms/6e4)%60, s = Math.floor(ms/1e3)%60;
+  $("dd").textContent = d.toLocaleString("pt-BR");
+  $("hms").textContent = ms ? `${p2(h)}h ${p2(m)}min ${p2(s)}s` : "Chegou o dia.";
+}
+tick(); setInterval(tick, 1000);
+
+/* ===== JOGO ===== */
+const cv = $("cv"), g = cv.getContext("2d");
+g.scale(2,2);                       // área lógica 720x240
+const W = 720, GY = 190, PX = 90;   // chão e posição do jogador
+const rnd = (a,b) => a + Math.random()*(b-a);
+
+let py = GY, vy = 0, t = 0, gap = 300, speed = 5;
+let obs = [], items = [], nextObs = 300, hearts = 0, stumble = 0, hug = 0, hugs = 0;
+let msg = "", msgT = 0, started = false, trail = [];
+
+const FRASES = ["Não desiste!", "Somos fortes!", "Levanta e corre!", "Falta pouco!", "Continua, vale a pena!"];
+function say(s){ msg = s; msgT = 110; }
+
+function jump(){
+  started = true;
+  if(py >= GY && stumble <= 0 && hug <= 0){ vy = -12.8; }
+}
+cv.addEventListener("pointerdown", e => { e.preventDefault(); jump(); });
+addEventListener("keydown", e => {
+  if(e.code === "Space" || e.key === "ArrowUp"){ e.preventDefault(); if(!e.repeat) jump(); }
+});
+
+function heart(x,y,s){
+  g.save(); g.translate(x,y); g.beginPath();
+  g.moveTo(0, s*.35);
+  g.bezierCurveTo(-s*.7,-s*.05,-s*.55,-s*.65,0,-s*.28);
+  g.bezierCurveTo( s*.55,-s*.65, s*.7,-s*.05,0, s*.35);
+  g.closePath(); g.restore();
+}
+
+function runner(x, y, love){
+  const air = y < GY - 2, sw = air ? 0 : Math.sin(t*.35 + (love?1.5:0));
+  g.lineWidth = 3; g.lineCap = "round"; g.strokeStyle = "#000";
+  // pernas
+  g.beginPath();
+  const fy = y, hy = y - 18;
+  if(air){ g.moveTo(x,hy); g.lineTo(x+10,fy-8); g.moveTo(x,hy); g.lineTo(x-8,fy-4); }
+  else { g.moveTo(x,hy); g.lineTo(x+sw*11,fy); g.moveTo(x,hy); g.lineTo(x-sw*11,fy); }
+  // corpo e braços
+  g.moveTo(x,hy); g.lineTo(x,y-36);
+  const a = air ? -8 : sw*9;
+  g.moveTo(x,y-32); g.lineTo(x+a,y-22); g.moveTo(x,y-32); g.lineTo(x-a,y-22);
+  g.stroke();
+  // cabeça
+  g.beginPath(); g.arc(x,y-43,7,0,7); g.fillStyle = love ? "#fff" : "#000"; g.fill(); g.stroke();
+  if(love){ // lacinho e coração acima
+    g.fillStyle = "#000"; heart(x, y-66 + Math.sin(t*.1)*3, 16); g.fill();
+    g.beginPath(); g.moveTo(x+5,y-49); g.lineTo(x+14,y-54); g.lineTo(x+14,y-44); g.closePath(); g.fill();
+  }
+}
+
+function reset(){ gap = 330; hug = 0; hugs++; obs = []; items = []; nextObs = 260; }
+
+function update(){
+  t++;
+  const slow = stumble > 0 ? .45 : 1;
+  const sp = speed * slow + Math.min(hugs,4)*.3;
+
+  // física
+  vy += .68; py += vy;
+  if(py >= GY){ py = GY; vy = 0; }
+
+  if(hug > 0){
+    hug--; if(hug === 0) reset();
+  } else if(started){
+    // obstáculos e corações
+    nextObs -= sp;
+    if(nextObs <= 0){
+      const h = rnd(24,46);
+      obs.push({x: W+20, w: rnd(18,30), h, hit:false});
+      if(Math.random() < .7) items.push({x: W+20+rnd(80,150), y: GY - rnd(70,115), got:false});
+      nextObs = rnd(240,430) + sp*16;
+    }
+    obs.forEach(o => o.x -= sp);
+    items.forEach(i => i.x -= sp);
+    obs = obs.filter(o => o.x > -60); items = items.filter(i => i.x > -30 && !i.got);
+
+    // colisão: tropeça mas nunca desiste
+    if(stumble > 0) stumble--;
+    obs.forEach(o => {
+      if(!o.hit && stumble <= 0 && PX+8 > o.x && PX-8 < o.x+o.w && py > GY - o.h){
+        o.hit = true; stumble = 45; gap = Math.min(gap + 55, 520);
+        say(FRASES[Math.floor(rnd(0,FRASES.length))]);
+      }
+    });
+    items.forEach(i => {
+      if(Math.hypot(PX-i.x, (py-24)-i.y) < 26){ i.got = true; hearts++; gap = Math.max(gap - 12, 0); }
+    });
+
+    // aproximação
+    gap -= .16 * slow + hugs*.02;
+    if(gap <= 30){ hug = 150; gap = 30; obs = []; items = []; }
+  }
+  if(msgT > 0) msgT--;
+}
+
+function draw(){
+  g.clearRect(0,0,W,240);
+  // chão
+  g.strokeStyle = "#000"; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(0,GY+2); g.lineTo(W,GY+2); g.stroke();
+  g.lineWidth = 1;
+  const off = started ? (t*speed) % 40 : 0;
+  for(let x=-off; x<W; x+=40){ g.beginPath(); g.moveTo(x,GY+10); g.lineTo(x+14,GY+10); g.stroke(); }
+
+  // obstáculos
+  obs.forEach(o => {
+    g.globalAlpha = o.hit ? .25 : 1; g.fillStyle = "#000";
+    g.beginPath(); g.moveTo(o.x,GY+2); g.lineTo(o.x+o.w/2,GY+2-o.h); g.lineTo(o.x+o.w,GY+2); g.closePath(); g.fill();
+    g.globalAlpha = 1;
+  });
+  // corações coletáveis
+  items.forEach(i => { g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = 2; heart(i.x, i.y + Math.sin(t*.08+i.x)*3, 18); g.fill(); g.stroke(); });
+
+  // personagens
+  const lx = hug > 0 ? PX + 28 : PX + gap;
+  if(lx < W + 30) runner(lx, GY, true);
+  if(!(stumble > 0 && Math.floor(t/4) % 2)) runner(PX, py, false);
+
+  // abraço
+  if(hug > 0){
+    g.fillStyle = "#000";
+    for(let k=0;k<5;k++){ heart(PX+14 + Math.sin(t*.1+k*2)*30, GY-90 - ((t*1.2 + k*30) % 80), 12 + k*2); g.fill(); }
+    g.font = "600 17px Poppins"; g.textAlign = "center";
+    g.fillText("Te alcancei! Mas faltam " + $("dd").textContent + " dias de verdade.", W/2, 40);
+  } else if(!started){
+    g.fillStyle = "#000"; g.font = "600 17px Poppins"; g.textAlign = "center";
+    g.fillText("Toque para começar a correr", W/2, 60);
+  } else if(msgT > 0){
+    g.globalAlpha = Math.min(1, msgT/30);
+    g.fillStyle = "#000"; g.font = "600 20px Poppins"; g.textAlign = "center";
+    g.fillText(msg, W/2, 50); g.globalAlpha = 1;
+  }
+
+  // placar de corações
+  g.fillStyle = "#000"; heart(22,24,16); g.fill();
+  g.font = "600 14px Poppins"; g.textAlign = "left"; g.fillText(hearts, 38, 29);
+}
+
+function loop(){ update(); draw(); requestAnimationFrame(loop); }
+loop();
+</script>
+</body>
+</html>
